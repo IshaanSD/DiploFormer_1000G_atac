@@ -1,0 +1,5 @@
+.claude/*
+.nextflow*
+.nf_*
+pixi.lock
+*.egg-info/

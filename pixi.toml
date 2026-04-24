@@ -1,0 +1,33 @@
+[workspace]
+name = "diploformer-1000g-atac"
+channels = ["conda-forge", "bioconda"]
+platforms = ["linux-64"]
+
+[dependencies]
+python = "3.12.*"
+# core scientific stack
+numpy = "<2"
+pandas = "*"
+scipy = "*"
+scikit-learn = "*"
+# utilities
+tqdm = "*"
+matplotlib = "*"
+seaborn = "*"
+# bioinformatics
+cyvcf2 = "*"
+pysam = "*"
+# needed only if resid_gtpcs > 0
+pandas-plink = "*"
+pytest = "*"
+
+[activation]
+env = { LD_LIBRARY_PATH = "$PIXI_PROJECT_ROOT/.pixi/envs/$PIXI_ENVIRONMENT_NAME/lib:$LD_LIBRARY_PATH", OPENBLAS_NUM_THREADS = "1", OMP_NUM_THREADS = "1", MKL_NUM_THREADS = "1" }
+
+[tasks]
+install  = "pip install -e . --no-deps --quiet"
+pipeline = "nextflow run main.nf -profile slurm -resume -params-file params.yaml"
+test     = "pytest tests/ -v"
+
+[pypi-dependencies]
+diploformer = { path = ".", editable = true }

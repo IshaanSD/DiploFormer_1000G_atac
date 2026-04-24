@@ -1,0 +1,68 @@
+# DiploFormer 1000G ATAC – pipeline parameters
+# Pass to Nextflow with: -params-file params.yaml
+
+# ── Paths ──────────────────────────────────────────────────────────────────
+workDir:           '/home/i3gupta/lustre/data/1000G/1000G_atac'
+vcf_dir:           '/home/i3gupta/lustre/data/1000G/1000G_wgs/phased_wgs'
+peaks_bed:         '/home/i3gupta/lustre/data/1000G/1000G_atac/peaks.bed'
+log_fpkm:          '/home/i3gupta/lustre/data/1000G/1000G_atac/log_fpkm.tsv'
+splits_csv:        '/home/i3gupta/lustre/tools/DiploFormer_1000G_atac/splits.csv'
+plink_bfile:       '/home/i3gupta/lustre/data/1000G/1000G_plink/1000G_maf0.05'
+diploformer_dir:   '/home/i3gupta/lustre/tools/DiploFormer'
+
+# ── Enformer filter (optional) ─────────────────────────────────────────────
+# Set enformer_filter: true to restrict to peaks whose center falls within
+# Enformer training intervals (human_intervals_train.tsv).
+# The processed log_fpkm.tsv already has 16 technical PCs regressed out, so
+# this is safe to use without additional PC residualization.
+enformer_filter:    true
+enformer_intervals: '/home/i3gupta/lustre/data/enformer_data/human_intervals_train.tsv'
+
+# ── Variant extraction (preprocess.nf) ────────────────────────────────────
+L:             49152      # cis-window half-size × 2 (bp); variants in ±L/2 of peak center
+min_call_rate: 0.95       # per-variant call rate threshold (all 100 samples)
+# Note: MAF and snps_only are NOT applied during extraction; stored per variant
+# and applied independently by enet.nf and diploformer.nf.
+
+# ── Preprocessing ──────────────────────────────────────────────────────────
+resid_gtpcs:   0          # genetic PCs to residualize (0 = skip; needs plink_bfile)
+resid_pcs:     16         # ATAC expression PCs to residualize (0 = skip)
+
+# ── ElasticNet params (enet.nf) ────────────────────────────────────────────
+enet_run_name: "default"  # results → workDir/results/<enet_run_name>/
+min_maf:       0.01       # MAF threshold applied before fitting (train samples)
+snps_only:     false      # restrict to SNPs (skip indels)
+l1_ratio:      0.5        # fixed L1/L2 mixing ratio (0.5 = balanced Ridge/Lasso)
+alpha_min:     0.001      # minimum regularization strength in log-spaced grid
+alpha_max:     10         # maximum regularization strength
+n_alphas:      20         # number of alpha values in grid
+n_folds:       5          # cross-validation folds for alpha selection
+random_seed:   42         # random seed for CV fold assignments and ElasticNet
+n_jobs:        64         # joblib parallelism for Process 4 (match SLURM cpus)
+
+# ── DiploFormer GVL params (diploformer.nf P5) ────────────────────────────
+gvl_run_name:  "default"  # results → workDir/diploformer_gvl/<gvl_run_name>/
+hsq_buckets:   "/home/i3gupta/lustre/data/1000G/1000G_atac/results/old_results/heritability_buckets.tsv"
+min_maf_gvl:   0          # MAF filter via bcftools before make_gvl_haps.py (0 = no filter)
+snps_only_gvl: false      # restrict VCFs to SNPs for GVL
+L_gvl:         49152      # sequence length for GVL windows
+ref_fasta:     "/home/i3gupta/lustre/data/reference_genomes/hg38/<CHR>.fasta"
+
+# ── DiploFormer training params (diploformer.nf P6) ───────────────────────
+df_run_name:           "r1"                          # run ID in model directory name
+df_train_types:        "trainall,trainhighhsq,trainmidhsq,trainlowhsq"  # comma-separated; one GPU job each
+df_mode:               "HapEmb1"                     # model architecture mode
+df_fold:               "1"                           # which 5-fold CV fold is validation
+df_freeze:             1                             # Enformer trunk layers to freeze
+df_pwl:                1                             # pairwise loss lambda
+df_epochs:             50                            # max training epochs
+df_batch_size:         8
+df_lr:                 "5e-6"                        # trunk learning rate
+df_head_lr:            "1e-5"                        # head learning rate
+df_accum:              8                             # gradient accumulation steps
+df_epoch_size:         1920                          # optimizer steps per epoch
+df_n_folds:            5                             # CV folds for sample assignment
+df_n_peaks_per_bucket: 1000                          # peaks sampled per heritability bucket
+df_hsq_high_threshold: 0.1                           # cv_r2 >= threshold → high-h² bucket
+df_hsq_low_threshold:  0.05                          # cv_r2 <= threshold → low-h² bucket
+df_chroms:             ""                            # chromosomes to include (BEDs + GVL fan-out); empty = all chr1-22
